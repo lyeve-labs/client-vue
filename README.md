@@ -135,6 +135,12 @@ function useQuery<T>(fetcher: (client: HttpClient) => Promise<T>): {
 };
 ```
 
+`data` is a `shallowRef`, replaced on each answer and not deeply reactive: it
+holds the object the fetcher returned, with no proxy, so a change made inside
+it does not update the view. Assign a new object to `data.value`, or call
+`refetch`, to show new data. When fetches overlap, only the newest one sets
+the state, so an older answer that arrives late is dropped.
+
 ### useMutation
 
 ```ts
@@ -146,7 +152,8 @@ function useMutation<T, V>(
 ];
 ```
 
-Returns a tuple: `[trigger, state]`.
+Returns a tuple: `[trigger, state]`. As with `useQuery`, `state.data` is a
+`shallowRef` replaced on each answer and not deeply reactive.
 
 ## Local development
 
