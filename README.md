@@ -6,7 +6,7 @@ Composition API.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Vue 3](https://img.shields.io/badge/Vue-3-42b883.svg)](https://vuejs.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178c6.svg)](https://www.typescriptlang.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6.svg)](https://www.typescriptlang.org)
 
 ```bash
 pnpm add @lyeve-labs/client @lyeve-labs/client-vue
@@ -23,7 +23,7 @@ app.use(CmsPlugin, {
 });
 ```
 
-One plugin at the root, reactive refs everywhere else. No ceremony.
+Install the plugin once at the root, and every component reads reactive refs.
 
 ---
 
@@ -34,8 +34,8 @@ One plugin at the root, reactive refs everywhere else. No ceremony.
 - **useQuery:** reactive data fetching composable. Returns `data`, `error`,
   `loading` as Vue `Ref`s, plus a `refetch` function.
 - **useMutation:** mutation composable returning `[trigger, state]`. The
-  trigger returns a Promise of the result. `state` holds `data`, `error` and
-  `loading` as Vue `Ref`s.
+  trigger returns a Promise of the result and rejects when the call fails.
+  `state` holds `data`, `error` and `loading` as Vue `Ref`s.
 
 ## Requirements
 
@@ -51,9 +51,24 @@ pnpm add @lyeve-labs/client @lyeve-labs/client-vue
 # or yarn add @lyeve-labs/client @lyeve-labs/client-vue
 ```
 
+The examples below also call
+[`@lyeve-labs/client-rest`](https://www.npmjs.com/package/@lyeve-labs/client-rest),
+which has one typed function per engine endpoint:
+
+```bash
+pnpm add @lyeve-labs/client-rest
+```
+
 ## Use
 
 ### Setup
+
+1. Sign in to get a token. `POST /api/admin/auth/login` with the admin's
+   email and password answers with JSON whose `token` field is the bearer
+   token. The examples keep it in `localStorage` under `token`.
+2. Install the plugin at the root of the app. Set `baseUrl` to the engine's
+   address. `getHeaders` runs on every request, so a new token is picked up
+   without a reload.
 
 ```ts
 import { createApp } from "vue";
@@ -69,7 +84,14 @@ app.use(CmsPlugin, {
 app.mount("#app");
 ```
 
+A composable called in an app without the plugin throws
+`CmsPlugin must be installed via app.use(CmsPlugin, config)`.
+
 ### useQuery
+
+`getSchemas` reads `GET /api/admin/schemas`, so it needs an admin token. The
+list shows each schema's display name, and the view shows the error message
+when the call fails.
 
 ```vue
 <script setup lang="ts">
@@ -91,6 +113,9 @@ const { data, error, loading, refetch } = useQuery((client) =>
 ```
 
 ### useMutation
+
+`deleteContent` sends `DELETE /api/v1/content/articles/abc-123`. The button is
+disabled while the call runs.
 
 ```vue
 <script setup lang="ts">
@@ -124,6 +149,10 @@ interface VueCmsConfig {
 }
 ```
 
+`baseUrl` is prefixed to every request path. It defaults to an empty string,
+so requests go to the page's own origin. The headers `getHeaders` returns are
+added to every request.
+
 ### useQuery
 
 ```ts
@@ -134,6 +163,13 @@ function useQuery<T>(fetcher: (client: HttpClient) => Promise<T>): {
   refetch: () => void;
 };
 ```
+
+The fetch starts when `useQuery` is called, so `loading` is `true` at first.
+`data` is a `shallowRef`, replaced on each answer and not deeply reactive. It
+holds the object the fetcher returned, with no proxy, so a change made inside
+it does not update the view. Assign a new object to `data.value`, or call
+`refetch`, to show new data. When fetches overlap, only the newest one sets
+the state, so an older answer that arrives late is dropped.
 
 ### useMutation
 
@@ -146,7 +182,11 @@ function useMutation<T, V>(
 ];
 ```
 
-Returns a tuple: `[trigger, state]`.
+Returns a tuple: `[trigger, state]`. When the call fails, the trigger rejects
+with the error and `state.error` holds the same error. Wrap the call in `try`
+when a failure should not surface as an unhandled rejection. As with
+`useQuery`, `state.data` is a `shallowRef` replaced on each answer and not
+deeply reactive.
 
 ## Local development
 
@@ -154,7 +194,7 @@ Returns a tuple: `[trigger, state]`.
 pnpm install            # install dependencies
 pnpm test               # run unit tests
 pnpm check              # type-check
-pnpm build              # tsup + publint -> dist/
+pnpm build              # version check, tsup, publint, dist check
 ```
 
 ## Project layout

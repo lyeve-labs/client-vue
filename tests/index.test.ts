@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createApp, type App } from "vue";
+import { createApp, isReactive, type App } from "vue";
 import {
   CmsPlugin,
   useQuery,
@@ -125,5 +125,85 @@ describe("useMutation", () => {
       await promise;
       expect(loading.value).toBe(false);
     });
+  });
+});
+
+describe("response state", () => {
+  let app: App;
+
+  beforeEach(() => {
+    app = installPlugin();
+  });
+
+  function deferred<T>() {
+    let resolve!: (v: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  }
+
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  it("keeps the newer answer when a refetch's first answer arrives last", async () => {
+    const answers = [deferred<string>(), deferred<string>()];
+    let call = 0;
+    const state = app.runWithContext(() =>
+      useQuery(() => answers[call++].promise),
+    );
+    state.refetch();
+
+    answers[1].resolve("second");
+    await tick();
+    expect(state.data.value).toBe("second");
+    expect(state.loading.value).toBe(false);
+
+    answers[0].resolve("first");
+    await tick();
+    expect(state.data.value).toBe("second");
+    expect(state.loading.value).toBe(false);
+  });
+
+  it("drops an older fetch's late failure", async () => {
+    let call = 0;
+    let rejectFirst!: (e: Error) => void;
+    const state = app.runWithContext(() =>
+      useQuery(() =>
+        call++ === 0
+          ? new Promise<string>((_r, reject) => (rejectFirst = reject))
+          : Promise.resolve("second"),
+      ),
+    );
+    state.refetch();
+    await tick();
+
+    rejectFirst(new Error("late"));
+    await tick();
+
+    expect(state.data.value).toBe("second");
+    expect(state.error.value).toBeNull();
+  });
+
+  it("hands back the answer itself, not a reactive proxy of it", async () => {
+    const answer = { items: [{ id: "1", tags: ["a"] }] };
+    const state = app.runWithContext(() =>
+      useQuery(() => Promise.resolve(answer)),
+    );
+    await tick();
+
+    expect(state.data.value).toBe(answer);
+    expect(isReactive(state.data.value)).toBe(false);
+    expect(isReactive(state.data.value!.items[0])).toBe(false);
+  });
+
+  it("hands back a mutation's answer itself, not a reactive proxy of it", async () => {
+    const answer = { item: { id: "1", tags: ["a"] } };
+    const [mutate, state] = app.runWithContext(() =>
+      useMutation(() => Promise.resolve(answer)),
+    );
+
+    await mutate(undefined);
+
+    expect(state.data.value).toBe(answer);
+    expect(isReactive(state.data.value)).toBe(false);
+    expect(isReactive(state.data.value!.item)).toBe(false);
   });
 });
