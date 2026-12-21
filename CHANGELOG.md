@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `useQuery` and `useMutation` hold `data` in a `shallowRef`, replaced on each answer and no longer deeply reactive. A long list no longer pays a proxy per row. A change made inside `data.value` no longer updates the view, so assign a new object or refetch instead.
+- **Breaking:** `useQuery` and `useMutation` hold `data` in a `shallowRef`, replaced on each answer and no longer deeply reactive. A long list no longer pays a proxy per row. A change made inside `data.value` no longer updates the view, so assign a new object or refetch instead.
 
 ### Fixed
 
